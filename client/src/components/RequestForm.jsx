@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,20 +16,17 @@ const documentTypes = [
   { value: "migration", label: "Migration Certificate" },
 ];
 
-interface RequestFormProps {
-  onSubmit?: (data: any) => void;
-  onCancel?: () => void;
-}
-
-export function RequestForm({ onSubmit, onCancel }: RequestFormProps) {
+export function RequestForm({ onSubmit, onCancel }) {
   const [documentType, setDocumentType] = useState("");
   const [reason, setReason] = useState("");
-  const [requiredDate, setRequiredDate] = useState<Date>();
+  const [requiredDate, setRequiredDate] = useState();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     console.log('Form submitted:', { documentType, reason, requiredDate });
-    onSubmit?.({ documentType, reason, requiredDate });
+    if (onSubmit) {
+      onSubmit({ documentType, reason, requiredDate });
+    }
   };
 
   return (

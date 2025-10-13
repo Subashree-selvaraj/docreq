@@ -1,21 +1,8 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "./StatusBadge";
 import { Button } from "@/components/ui/button";
-import { Download, Eye } from "lucide-react";
+import { Download } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-type Status = "Pending" | "Approved" | "Rejected" | "Completed";
-
-interface RequestCardProps {
-  id: string;
-  documentType: string;
-  status: Status;
-  requestDate: string;
-  reason: string;
-  remarks?: string;
-  issuedDocLink?: string;
-  onClick?: () => void;
-}
 
 export function RequestCard({
   id,
@@ -26,9 +13,13 @@ export function RequestCard({
   remarks,
   issuedDocLink,
   onClick,
-}: RequestCardProps) {
+}) {
   return (
-    <Card className={cn("hover-elevate cursor-pointer transition-all duration-200")} onClick={onClick} data-testid={`card-request-${id}`}>
+    <Card 
+      className={cn("hover-elevate cursor-pointer transition-all duration-200")} 
+      onClick={onClick} 
+      data-testid={`card-request-${id}`}
+    >
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1">

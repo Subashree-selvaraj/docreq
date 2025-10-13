@@ -1,13 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-type Status = "Pending" | "Approved" | "Rejected" | "Completed";
-
-interface StatusBadgeProps {
-  status: Status;
-}
-
-export function StatusBadge({ status }: StatusBadgeProps) {
+export function StatusBadge({ status }) {
   const variants = {
     Pending: "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20",
     Approved: "bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/20",
