@@ -1,42 +1,73 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
+import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useToast } from "@/hooks/use-toast";
 import { GraduationCap } from "lucide-react";
 
 export default function LoginPage() {
   const [, setLocation] = useLocation();
+  const { user, login, loading } = useAuth();
+  const { toast } = useToast();
+  
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
-  const [registerData, setRegisterData] = useState({
-    name: "",
-    email: "",
-    password: "",
-    department: "",
-    semester: "",
-  });
+  const [isLoading, setIsLoading] = useState(false);
 
-  // TODO: remove mock functionality
-  const handleLogin = (e, role) => {
+  // Redirect if already logged in
+  useEffect(() => {
+    if (user && !loading) {
+      if (user.role === "admin") {
+        setLocation("/admin");
+      } else {
+        setLocation("/student");
+      }
+    }
+  }, [user, loading, setLocation]);
+
+  const handleLogin = async (e) => {
     e.preventDefault();
-    console.log('Login as:', role, { email: loginEmail });
-    if (role === "student") {
-      setLocation("/student");
-    } else {
-      setLocation("/admin");
+    setIsLoading(true);
+
+    try {
+      const result = await login(loginEmail, loginPassword);
+      
+      toast({
+        title: "Login successful",
+        description: `Welcome back, ${result.user.name}!`,
+      });
+
+      if (result.user.role === "admin") {
+        setLocation("/admin");
+      } else {
+        setLocation("/student");
+      }
+    } catch (error) {
+      toast({
+        title: "Login failed",
+        description: error.message || "Invalid credentials",
+        variant: "destructive",
+      });
+    } finally {
+      setIsLoading(false);
     }
   };
 
-  // TODO: remove mock functionality
-  const handleRegister = (e) => {
-    e.preventDefault();
-    console.log('Register:', registerData);
-    setLocation("/student");
-  };
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="h-8 w-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -61,98 +92,50 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <Tabs defaultValue="student" className="w-full">
-            <TabsList className="grid w-full grid-cols-2 mb-6">
-              <TabsTrigger value="student" data-testid="tab-student">Student</TabsTrigger>
-              <TabsTrigger value="admin" data-testid="tab-admin">Admin</TabsTrigger>
-            </TabsList>
+          <Card>
+            <CardHeader>
+              <CardTitle>Login</CardTitle>
+              <CardDescription>Enter your credentials to continue</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    placeholder="your.email@college.edu"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    required
+                    data-testid="input-email"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password">Password</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    required
+                    data-testid="input-password"
+                  />
+                </div>
+                <Button type="submit" className="w-full" disabled={isLoading} data-testid="button-login">
+                  {isLoading ? "Logging in..." : "Login"}
+                </Button>
+              </form>
 
-            <TabsContent value="student">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Student Login</CardTitle>
-                  <CardDescription>Login to track your document requests</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <form onSubmit={(e) => handleLogin(e, "student")} className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="student-email">Email</Label>
-                      <Input
-                        id="student-email"
-                        type="email"
-                        placeholder="student@college.edu"
-                        value={loginEmail}
-                        onChange={(e) => setLoginEmail(e.target.value)}
-                        data-testid="input-email"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="student-password">Password</Label>
-                      <Input
-                        id="student-password"
-                        type="password"
-                        value={loginPassword}
-                        onChange={(e) => setLoginPassword(e.target.value)}
-                        data-testid="input-password"
-                      />
-                    </div>
-                    <Button type="submit" className="w-full" data-testid="button-login">
-                      Login
-                    </Button>
-                  </form>
-
-                  <div className="mt-6 text-center text-sm">
-                    <p className="text-muted-foreground">
-                      Demo: Use any credentials to login
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="admin">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Admin Login</CardTitle>
-                  <CardDescription>Access admin panel to manage requests</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <form onSubmit={(e) => handleLogin(e, "admin")} className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="admin-email">Email</Label>
-                      <Input
-                        id="admin-email"
-                        type="email"
-                        placeholder="admin@college.edu"
-                        value={loginEmail}
-                        onChange={(e) => setLoginEmail(e.target.value)}
-                        data-testid="input-admin-email"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="admin-password">Password</Label>
-                      <Input
-                        id="admin-password"
-                        type="password"
-                        value={loginPassword}
-                        onChange={(e) => setLoginPassword(e.target.value)}
-                        data-testid="input-admin-password"
-                      />
-                    </div>
-                    <Button type="submit" className="w-full" data-testid="button-admin-login">
-                      Login as Admin
-                    </Button>
-                  </form>
-
-                  <div className="mt-6 text-center text-sm">
-                    <p className="text-muted-foreground">
-                      Demo: Use any credentials to login
-                    </p>
-                  </div>
-                </CardContent>
-              </Card>
-            </TabsContent>
-          </Tabs>
+              <div className="mt-6 p-4 bg-muted/50 rounded-md">
+                <p className="text-sm font-medium mb-2">Demo Credentials:</p>
+                <div className="space-y-1 text-xs text-muted-foreground">
+                  <p>Admin: admin@college.edu / admin123</p>
+                  <p>Create student account or use admin to create requests</p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       </main>
     </div>

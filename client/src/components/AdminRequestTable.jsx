@@ -2,9 +2,9 @@ import { useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "./StatusBadge";
-import { Eye, Check, X } from "lucide-react";
+import { Eye, Check, X, Upload } from "lucide-react";
 
-export function AdminRequestTable({ requests, onView, onApprove, onReject }) {
+export function AdminRequestTable({ requests, onView, onApprove, onReject, onUpload }) {
   return (
     <div className="rounded-md border">
       <Table>
@@ -57,6 +57,16 @@ export function AdminRequestTable({ requests, onView, onApprove, onReject }) {
                         <X className="h-4 w-4 text-red-600" />
                       </Button>
                     </>
+                  )}
+                  {request.status === "Approved" && !request.issuedDocLink && (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => onUpload && onUpload(request)}
+                      data-testid={`button-upload-${request.id}`}
+                    >
+                      <Upload className="h-4 w-4 text-blue-600" />
+                    </Button>
                   )}
                 </div>
               </TableCell>

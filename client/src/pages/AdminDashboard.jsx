@@ -1,72 +1,68 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLocation } from "wouter";
+import { useAuth } from "@/lib/auth";
+import { apiRequest, uploadFile } from "@/lib/api";
+import { queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AdminRequestTable } from "@/components/AdminRequestTable";
 import { ApproveRejectModal } from "@/components/ApproveRejectModal";
 import { RequestDetailsModal } from "@/components/RequestDetailsModal";
+import { UploadDocumentModal } from "@/components/UploadDocumentModal";
 import { StatsCard } from "@/components/StatsCard";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
 import { GraduationCap, Search, FileText, Clock, CheckCircle, XCircle, LogOut } from "lucide-react";
-import { useLocation } from "wouter";
-
-// TODO: remove mock data
-const mockAdminRequests = [
-  {
-    id: "REQ-001",
-    studentName: "John Doe",
-    documentType: "Bonafide Certificate",
-    status: "Pending",
-    requestDate: "2025-01-10",
-    reason: "Required for bank account opening",
-  },
-  {
-    id: "REQ-002",
-    studentName: "Jane Smith",
-    documentType: "Transcript",
-    status: "Approved",
-    requestDate: "2025-01-08",
-    reason: "University application abroad",
-    remarks: "Approved. Document will be ready in 2 days.",
-  },
-  {
-    id: "REQ-003",
-    studentName: "Mike Johnson",
-    documentType: "Migration Certificate",
-    status: "Completed",
-    requestDate: "2025-01-05",
-    reason: "Transfer to another university",
-    remarks: "Document issued successfully",
-    issuedDocLink: "https://example.com/doc.pdf",
-  },
-  {
-    id: "REQ-004",
-    studentName: "Sarah Williams",
-    documentType: "Bonafide Certificate",
-    status: "Pending",
-    requestDate: "2025-01-11",
-    reason: "Internship application",
-  },
-  {
-    id: "REQ-005",
-    studentName: "David Brown",
-    documentType: "Transcript",
-    status: "Rejected",
-    requestDate: "2025-01-09",
-    reason: "Job application",
-    remarks: "Dues not cleared",
-  },
-];
 
 export default function AdminDashboard() {
   const [, setLocation] = useLocation();
-  const [requests, setRequests] = useState(mockAdminRequests);
+  const { user, logout, loading: authLoading } = useAuth();
+  const { toast } = useToast();
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [showActionModal, setShowActionModal] = useState(false);
   const [actionType, setActionType] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [showUploadModal, setShowUploadModal] = useState(false);
+
+  // Redirect if not logged in or not admin
+  useEffect(() => {
+    if (!authLoading && (!user || user.role !== "admin")) {
+      setLocation("/");
+    }
+  }, [user, authLoading, setLocation]);
+
+  // Fetch requests
+  const { data: requests = [], isLoading } = useQuery({
+    queryKey: ["/api/requests"],
+    enabled: !!user,
+  });
+
+  // Update request status mutation
+  const updateStatusMutation = useMutation({
+    mutationFn: ({ requestId, status, remarks }) =>
+      apiRequest(`/api/requests/${requestId}/status`, {
+        method: "PUT",
+        body: JSON.stringify({ status, remarks }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/requests"] });
+      toast({
+        title: "Request updated",
+        description: "The request status has been updated successfully.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Update failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
 
   const handleView = (request) => {
     setSelectedRequest(request);
@@ -86,28 +82,61 @@ export default function AdminDashboard() {
   };
 
   const handleConfirmAction = (request, remarks) => {
-    console.log(`${actionType} request ${request.id} with remarks:`, remarks);
-    // TODO: Update request status in real implementation
     const newStatus = actionType === "approve" ? "Approved" : "Rejected";
-    setRequests(prev => 
-      prev.map(r => r.id === request.id ? { ...r, status: newStatus, remarks } : r)
-    );
+    updateStatusMutation.mutate({
+      requestId: request.id,
+      status: newStatus,
+      remarks,
+    });
+  };
+
+  const handleUploadDocument = async (request, file) => {
+    try {
+      await uploadFile(`/api/requests/${request.id}/upload`, file);
+      queryClient.invalidateQueries({ queryKey: ["/api/requests"] });
+      toast({
+        title: "Document uploaded",
+        description: "The document has been uploaded and marked as completed.",
+      });
+    } catch (error) {
+      toast({
+        title: "Upload failed",
+        description: error.message,
+        variant: "destructive",
+      });
+      throw error;
+    }
+  };
+
+  const handleUploadClick = (request) => {
+    setSelectedRequest(request);
+    setShowUploadModal(true);
   };
 
   const handleLogout = () => {
-    console.log('Logout');
+    logout();
     setLocation("/");
   };
 
+  if (authLoading || !user) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="h-8 w-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
   // Filter requests
   const filteredRequests = requests.filter(request => {
-    const matchesSearch = request.studentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    const matchesSearch = request.studentName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          request.id.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === "all" || request.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
-  // Calculate stats
   const stats = {
     total: requests.length,
     pending: requests.filter(r => r.status === "Pending").length,
@@ -192,12 +221,31 @@ export default function AdminDashboard() {
               </Select>
             </div>
 
-            <AdminRequestTable
-              requests={filteredRequests}
-              onView={handleView}
-              onApprove={handleApprove}
-              onReject={handleReject}
-            />
+            {isLoading ? (
+              <div className="text-center py-12">
+                <div className="h-8 w-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+                <p className="text-muted-foreground">Loading requests...</p>
+              </div>
+            ) : filteredRequests.length === 0 ? (
+              <div className="text-center py-12 border rounded-md">
+                <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                <h3 className="text-lg font-semibold mb-2">No requests found</h3>
+                <p className="text-muted-foreground">
+                  {searchQuery || statusFilter !== "all" ? "Try adjusting your filters" : "No requests have been submitted yet"}
+                </p>
+              </div>
+            ) : (
+              <AdminRequestTable
+                requests={filteredRequests.map(req => ({
+                  ...req,
+                  requestDate: new Date(req.createdAt).toLocaleDateString(),
+                }))}
+                onView={handleView}
+                onApprove={handleApprove}
+                onReject={handleReject}
+                onUpload={handleUploadClick}
+              />
+            )}
           </div>
         </div>
       </main>
@@ -214,6 +262,13 @@ export default function AdminDashboard() {
         open={showActionModal}
         onOpenChange={setShowActionModal}
         onConfirm={handleConfirmAction}
+      />
+
+      <UploadDocumentModal
+        request={selectedRequest}
+        open={showUploadModal}
+        onOpenChange={setShowUploadModal}
+        onUpload={handleUploadDocument}
       />
     </div>
   );

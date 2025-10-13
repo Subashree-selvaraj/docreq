@@ -1,4 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLocation } from "wouter";
+import { useAuth } from "@/lib/auth";
+import { apiRequest } from "@/lib/api";
+import { queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { RequestCard } from "@/components/RequestCard";
@@ -6,55 +11,53 @@ import { RequestForm } from "@/components/RequestForm";
 import { RequestDetailsModal } from "@/components/RequestDetailsModal";
 import { StatsCard } from "@/components/StatsCard";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
 import { GraduationCap, Plus, FileText, Clock, CheckCircle, LogOut } from "lucide-react";
-import { useLocation } from "wouter";
-
-// TODO: remove mock data
-const mockRequests = [
-  {
-    id: "REQ-001",
-    documentType: "Bonafide Certificate",
-    status: "Pending",
-    requestDate: "2025-01-10",
-    requiredDate: "2025-01-20",
-    reason: "Required for bank account opening",
-  },
-  {
-    id: "REQ-002",
-    documentType: "Transcript",
-    status: "Approved",
-    requestDate: "2025-01-08",
-    requiredDate: "2025-01-25",
-    reason: "University application abroad",
-    remarks: "Approved. Document will be ready in 2 days.",
-  },
-  {
-    id: "REQ-003",
-    documentType: "Migration Certificate",
-    status: "Completed",
-    requestDate: "2025-01-05",
-    requiredDate: "2025-01-15",
-    reason: "Transfer to another university",
-    remarks: "Document issued successfully",
-    issuedDocLink: "https://example.com/doc.pdf",
-  },
-  {
-    id: "REQ-004",
-    documentType: "Bonafide Certificate",
-    status: "Rejected",
-    requestDate: "2025-01-03",
-    requiredDate: "2025-01-10",
-    reason: "Internship application",
-    remarks: "Dues not cleared. Please clear your dues and reapply.",
-  },
-];
 
 export default function StudentDashboard() {
   const [, setLocation] = useLocation();
-  const [requests] = useState(mockRequests);
+  const { user, logout, loading: authLoading } = useAuth();
+  const { toast } = useToast();
   const [showRequestForm, setShowRequestForm] = useState(false);
   const [selectedRequest, setSelectedRequest] = useState(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
+
+  // Redirect if not logged in or not a student
+  useEffect(() => {
+    if (!authLoading && (!user || user.role !== "student")) {
+      setLocation("/");
+    }
+  }, [user, authLoading, setLocation]);
+
+  // Fetch requests
+  const { data: requests = [], isLoading } = useQuery({
+    queryKey: ["/api/requests"],
+    enabled: !!user,
+  });
+
+  // Create request mutation
+  const createRequestMutation = useMutation({
+    mutationFn: (data) =>
+      apiRequest("/api/requests", {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/requests"] });
+      setShowRequestForm(false);
+      toast({
+        title: "Request submitted",
+        description: "Your document request has been submitted successfully.",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Request failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
 
   const handleRequestClick = (request) => {
     setSelectedRequest(request);
@@ -62,16 +65,29 @@ export default function StudentDashboard() {
   };
 
   const handleNewRequest = (data) => {
-    console.log('New request submitted:', data);
-    setShowRequestForm(false);
+    createRequestMutation.mutate({
+      documentType: data.documentType,
+      reason: data.reason,
+      requiredDate: data.requiredDate ? data.requiredDate.toISOString().split('T')[0] : null,
+    });
   };
 
   const handleLogout = () => {
-    console.log('Logout');
+    logout();
     setLocation("/");
   };
 
-  // Calculate stats
+  if (authLoading || !user) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="h-8 w-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
   const stats = {
     total: requests.length,
     pending: requests.filter(r => r.status === "Pending").length,
@@ -89,7 +105,7 @@ export default function StudentDashboard() {
               </div>
               <div>
                 <h1 className="text-xl font-display font-semibold">Student Dashboard</h1>
-                <p className="text-xs text-muted-foreground">Welcome back, John Doe</p>
+                <p className="text-xs text-muted-foreground">Welcome back, {user.name}</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -135,15 +151,33 @@ export default function StudentDashboard() {
             </Button>
           </div>
 
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {requests.map((request) => (
-              <RequestCard
-                key={request.id}
-                {...request}
-                onClick={() => handleRequestClick(request)}
-              />
-            ))}
-          </div>
+          {isLoading ? (
+            <div className="text-center py-12">
+              <div className="h-8 w-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+              <p className="text-muted-foreground">Loading requests...</p>
+            </div>
+          ) : requests.length === 0 ? (
+            <div className="text-center py-12">
+              <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+              <h3 className="text-lg font-semibold mb-2">No requests yet</h3>
+              <p className="text-muted-foreground mb-4">Create your first document request to get started</p>
+              <Button onClick={() => setShowRequestForm(true)}>
+                <Plus className="mr-2 h-4 w-4" />
+                Create Request
+              </Button>
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {requests.map((request) => (
+                <RequestCard
+                  key={request.id}
+                  {...request}
+                  requestDate={new Date(request.createdAt).toLocaleDateString()}
+                  onClick={() => handleRequestClick(request)}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </main>
 
